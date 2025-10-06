@@ -1,0 +1,66 @@
+{
+  "name": "@gteon/9auth",
+  "version": "1.0.0",
+  "private": true,
+  "description": "9Auth Universal Authentication Service - Enterprise-grade auth for all applications",
+  "author": "Bilal Khalak",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gteon/9auth.git"
+  },
+  "homepage": "https://khalak.fr",
+  "bugs": "https://github.com/gteon/9auth/issues",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=9.0.0"
+  },
+  "packageManager": "npm@10",
+  "workspaces": [
+    "apps/api",
+    "apps/portal",
+    "apps/sdk-js",
+    "apps/sdk-react",
+    "apps/sdk-node"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:api\" \"npm run dev:portal\"",
+    "dev:api": "npm run dev --workspace=@gteon/auth-api",
+    "dev:portal": "npm run dev --workspace=@gteon/auth-portal",
+    "build": "npm run build --workspaces",
+    "build:api": "npm run build --workspace=@gteon/auth-api",
+    "build:portal": "npm run build --workspace=@gteon/auth-portal",
+    "build:sdk": "npm run build --workspace=@gteon/auth-sdk-*",
+    "start": "npm run start --workspace=@gteon/auth-api",
+    "test": "npm run test --workspaces",
+    "lint": "eslint . --ext .ts,.tsx,.js,.jsx --max-warnings=0",
+    "lint:fix": "npm run lint -- --fix",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "clean": "shx rm -rf node_modules */node_modules */*/node_modules dist */dist */*/dist",
+    "prepare": "echo \"9Auth Service - Ready\"",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.14",
+    "@typescript-eslint/eslint-plugin": "^8.17.0",
+    "@typescript-eslint/parser": "^8.17.0",
+    "concurrently": "^9.2.1",
+    "eslint": "^9.17.0",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-import-resolver-typescript": "^3.7.0",
+    "eslint-plugin-import": "^2.31.0",
+    "eslint-plugin-unused-imports": "^4.1.4",
+    "jest": "^29.7.0",
+    "prettier": "^3.4.2",
+    "rimraf": "^6.0.1",
+    "shx": "^0.3.4",
+    "ts-jest": "^29.2.5",
+    "typescript": "^5.7.2"
+  },
+  "optionalDependencies": {
+    "@rollup/rollup-win32-x64-msvc": "^4.28.1"
+  }
+}

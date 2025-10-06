@@ -1,0 +1,189 @@
+# =============================================================================
+# KHALAK AUTH SERVICE - DOCKER COMPOSE CONFIGURATION
+# =============================================================================
+# Development environment configuration
+#
+# Services:
+# - postgres      : PostgreSQL 16 database
+# - redis         : Redis 7 for sessions & caching
+# - api           : Backend API (Express + TypeScript)
+# - portal        : Auth Portal UI (React + Vite)
+#
+# Commands:
+# docker-compose up -d                    - Start all services
+# docker-compose up -d postgres redis     - Start only database services
+# docker-compose logs -f api              - View API logs
+# docker-compose down                     - Stop all services
+# docker-compose down -v                  - Stop and remove volumes
+#
+# @organization Khalak
+# @version 2.0.0
+# =============================================================================
+
+version: '3.8'
+
+# =============================================================================
+# SERVICES
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # POSTGRESQL DATABASE
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: auth_postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: auth_auth
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.UTF-8"
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./apps/api/prisma/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - auth_network
+
+  # ---------------------------------------------------------------------------
+  # REDIS CACHE & SESSION STORE
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: auth_redis
+    restart: unless-stopped
+
+    command: redis-server --appendonly yes --requirepass redis_password
+
+    ports:
+      - "6379:6379"
+
+    volumes:
+      - redis_data:/data
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - auth_network
+
+  # ---------------------------------------------------------------------------
+  # BACKEND API
+  # ---------------------------------------------------------------------------
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+      target: development
+
+    container_name: auth_api
+    restart: unless-stopped
+
+    environment:
+      AUTH_NODE_ENV: development
+      AUTH_PORT: 3000
+      AUTH_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/auth_auth
+      AUTH_REDIS_URL: redis://:redis_password@redis:6379
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-dev_jwt_secret_change_in_production}
+      AUTH_JWT_REFRESH_SECRET: ${AUTH_JWT_REFRESH_SECRET:-dev_refresh_secret_change_in_production}
+      AUTH_JWT_EXPIRES_IN: 7d
+      AUTH_JWT_REFRESH_EXPIRES_IN: 30d
+      AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID}
+      AUTH_GOOGLE_CLIENT_SECRET: ${AUTH_GOOGLE_CLIENT_SECRET}
+      AUTH_GOOGLE_CALLBACK_URL: ${AUTH_GOOGLE_CALLBACK_URL}
+      AUTH_FACEBOOK_APP_ID: ${AUTH_FACEBOOK_APP_ID}
+      AUTH_FACEBOOK_APP_SECRET: ${AUTH_FACEBOOK_APP_SECRET}
+      AUTH_FACEBOOK_CALLBACK_URL: ${AUTH_FACEBOOK_CALLBACK_URL}
+      AUTH_CORS_ORIGIN: http://localhost:5173,http://localhost:3000
+
+    ports:
+      - "3000:3000"
+      - "9229:9229" # Debug port
+
+    volumes:
+      - ./apps/api:/app
+      - /app/node_modules
+      - /app/dist
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    command: npm run dev
+
+    networks:
+      - auth_network
+
+  # ---------------------------------------------------------------------------
+  # AUTH PORTAL UI
+  # ---------------------------------------------------------------------------
+  portal:
+    build:
+      context: ./apps/portal
+      dockerfile: Dockerfile
+      target: development
+
+    container_name: auth_portal
+    restart: unless-stopped
+
+    environment:
+      VITE_API_BASE_URL: http://localhost:3000/api/v1
+      VITE_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID}
+      VITE_GOOGLE_REDIRECT_URI: http://localhost:5173/auth/callback/google
+      VITE_FACEBOOK_APP_ID: ${AUTH_FACEBOOK_APP_ID}
+      VITE_FACEBOOK_REDIRECT_URI: http://localhost:5173/auth/callback/facebook
+      VITE_APP_URL: http://localhost:5173
+
+    ports:
+      - "5173:5173"
+
+    volumes:
+      - ./apps/portal:/app
+      - /app/node_modules
+
+    depends_on:
+      - api
+
+    command: npm run dev -- --host
+
+    networks:
+      - auth_network
+
+# =============================================================================
+# VOLUMES (Data Persistence)
+# =============================================================================
+
+volumes:
+  postgres_data:
+    driver: local
+    name: auth_postgres_data
+
+  redis_data:
+    driver: local
+    name: auth_redis_data
+
+# =============================================================================
+# NETWORKS
+# =============================================================================
+
+networks:
+  auth_network:
+    driver: bridge
+    name: auth_network

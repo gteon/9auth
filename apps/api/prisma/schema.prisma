@@ -1,0 +1,145 @@
+// =============================================================================
+// PRISMA SCHEMA - DATABASE CONFIGURATION
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("CSBLOCK_DATABASE_URL")
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum AuthProvider {
+  LOCAL
+  GOOGLE
+  FACEBOOK
+  GUEST
+}
+
+// =============================================================================
+// MODELS
+// =============================================================================
+
+model User {
+  id         String       @id @default(uuid())
+  email      String?
+  username   String
+  password   String?
+  provider   AuthProvider
+  providerId String?
+  isGuest    Boolean      @default(false)
+  avatarUrl  String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  // Relations
+  gameStats    GameStats?
+  customizations PlayerCustomization?
+  roomMemberships RoomMembership[]
+
+  @@unique([providerId, provider], name: "provider_id_provider_unique")
+  @@index([email])
+  @@index([username]) // For username searches
+  @@index([provider]) // For OAuth provider queries
+  @@index([createdAt]) // For sorting by creation date
+  @@map("users")
+}
+
+model GameStats {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Statistiques de jeu
+  totalScore     Int      @default(0)
+  gamesPlayed    Int      @default(0)
+  gamesWon       Int      @default(0)
+  totalPlayTime  Int      @default(0) // en secondes
+  bestScore      Int      @default(0)
+  level          Int      @default(1)
+  
+  // Statistiques de combat
+  kills          Int      @default(0)
+  deaths         Int      @default(0)
+  shotsFired     Int      @default(0)
+  shotsHit       Int      @default(0)
+  
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("game_stats")
+}
+
+model PlayerCustomization {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Customisation visuelle
+  ballColor       String   @default("#FF6B6B") // Couleur de la balle
+  playerSkin      String   @default("default") // Skin du joueur
+  weaponSkin      String   @default("default") // Skin de l'arme
+  trailColor      String   @default("#00FF00") // Couleur de la traînée
+  
+  // Préférences de jeu
+  sensitivity     Float    @default(1.0) // Sensibilité de la souris
+  fov             Float    @default(75.0) // Champ de vision
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("player_customizations")
+}
+
+model GameRoom {
+  id          String   @id @default(uuid())
+  name        String
+  maxPlayers  Int
+  currentPlayers Int   @default(0)
+  isActive    Boolean  @default(true)
+  gameState   String   @default("waiting") // waiting, starting, playing, finished
+  
+  // Métadonnées
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  startedAt   DateTime?
+  endedAt     DateTime?
+  
+  // Relations
+  memberships RoomMembership[]
+
+  @@index([isActive]) // For filtering active rooms
+  @@index([gameState]) // For filtering by game state
+  @@index([currentPlayers]) // For sorting by player count
+  @@index([createdAt]) // For sorting by creation time
+  @@index([isActive, gameState]) // Composite for common queries
+  @@map("game_rooms")
+}
+
+model RoomMembership {
+  id        String   @id @default(uuid())
+  userId    String
+  roomId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  room      GameRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  
+  // État du joueur dans la room
+  isReady   Boolean  @default(false)
+  score     Int      @default(0)
+  position  Int?     // Position dans la room
+  
+  joinedAt  DateTime @default(now())
+  leftAt    DateTime?
+
+  @@unique([userId, roomId])
+  @@index([roomId]) // For finding all players in a room
+  @@index([userId, leftAt]) // For active player queries
+  @@index([joinedAt]) // For sorting by join time
+  @@map("room_memberships")
+}

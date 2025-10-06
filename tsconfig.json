@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "forceConsistentCasingInFileNames": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./client/src/*"],
+      "@components/*": ["./client/src/presentation/components/*"],
+      "@pages/*": ["./client/src/presentation/pages/*"],
+      "@hooks/*": ["./client/src/presentation/hooks/*"],
+      "@utils/*": ["./client/src/shared/utils/*"],
+      "@types/*": ["./client/src/shared/types/*"],
+      "@validators/*": ["./client/src/shared/validators/*"]
+    }
+  },
+  "include": ["client", "server", "shared", "infrastructure"],
+  "exclude": ["node_modules", "**/dist", "**/build"]
+}
+

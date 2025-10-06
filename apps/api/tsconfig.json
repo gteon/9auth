@@ -1,0 +1,74 @@
+{
+    "compilerOptions": {
+      /* Language and Environment */
+      "target": "ES2022",
+      "lib": ["ES2022"],
+      "experimentalDecorators": true,
+      "emitDecoratorMetadata": true,
+  
+      /* Modules */
+      "module": "commonjs",
+      "rootDir": "./src",
+      "moduleResolution": "node",
+      "baseUrl": "./src",
+      "paths": {
+        "@/*": ["./*"],
+        "@config/*": ["./config/*"],
+        "@services/*": ["./services/*"],
+        "@repositories/*": ["./repositories/*"],
+        "@routes/*": ["./routes/*"],
+        "@middleware/*": ["./middleware/*"],
+        "@utils/*": ["./utils/*"]
+      },
+      "resolveJsonModule": true,
+      "typeRoots": ["./node_modules/@types"],
+  
+      /* Emit */
+      "outDir": "./dist",
+      "removeComments": true,
+      "sourceMap": true,
+      "declaration": true,
+      "declarationMap": true,
+  
+      /* Interop Constraints */
+      "esModuleInterop": true,
+      "allowSyntheticDefaultImports": true,
+      "forceConsistentCasingInFileNames": true,
+      "isolatedModules": true,
+  
+      /* Type Checking */
+      "strict": true,
+      "noImplicitAny": true,
+      "strictNullChecks": true,
+      "strictFunctionTypes": true,
+      "strictBindCallApply": true,
+      "strictPropertyInitialization": true,
+      "noImplicitThis": true,
+      "alwaysStrict": true,
+      "noUnusedLocals": true,
+      "noUnusedParameters": true,
+      "noImplicitReturns": true,
+      "noFallthroughCasesInSwitch": true,
+      "noUncheckedIndexedAccess": true,
+  
+      /* Completeness */
+      "skipLibCheck": true
+    },
+    "include": [
+      "src/**/*"
+    ],
+    "exclude": [
+      "node_modules",
+      "dist",
+      "**/*.test.ts",
+      "**/*.spec.ts"
+    ],
+    "ts-node": {
+      "require": ["tsconfig-paths/register"],
+      "transpileOnly": true,
+      "files": true,
+      "compilerOptions": {
+        "module": "commonjs"
+      }
+    }
+  }

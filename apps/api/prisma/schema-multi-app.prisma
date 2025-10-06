@@ -1,0 +1,392 @@
+// =============================================================================
+// KHALAK AUTH SERVICE - MULTI-APPLICATION DATABASE SCHEMA
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("AUTH_DATABASE_URL")
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum AuthProvider {
+  LOCAL
+  GOOGLE
+  FACEBOOK
+  GITHUB
+  MICROSOFT
+  APPLE
+  GUEST
+}
+
+enum ApplicationStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+  DELETED
+}
+
+enum SessionStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum WebhookEventType {
+  USER_LOGIN
+  USER_LOGOUT
+  USER_REGISTER
+  USER_UPDATE
+  USER_DELETE
+  SESSION_CREATE
+  SESSION_EXPIRE
+  SECURITY_ALERT
+}
+
+// =============================================================================
+// CORE MODELS
+// =============================================================================
+
+model User {
+  id            String       @id @default(uuid())
+  email         String?      @unique
+  username      String       @unique
+  password      String?      // Null for OAuth users
+  provider      AuthProvider @default(LOCAL)
+  providerId    String?      // External provider user ID
+
+  // Profile
+  firstName     String?
+  lastName      String?
+  displayName   String?
+  avatarUrl     String?
+  bio           String?
+  phoneNumber   String?
+
+  // Status & Security
+  status        UserStatus   @default(ACTIVE)
+  emailVerified Boolean      @default(false)
+  phoneVerified Boolean      @default(false)
+  mfaEnabled    Boolean      @default(false)
+  mfaSecret     String?
+
+  // Metadata
+  lastLoginAt   DateTime?
+  lastLoginIp   String?
+  loginCount    Int          @default(0)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  deletedAt     DateTime?
+
+  // Relations
+  applications  UserApplication[]
+  sessions      Session[]
+  auditLogs     AuditLog[]
+  apiKeys       ApiKey[]
+  refreshTokens RefreshToken[]
+
+  @@unique([providerId, provider])
+  @@index([email])
+  @@index([username])
+  @@index([provider])
+  @@index([status])
+  @@index([createdAt])
+  @@map("users")
+}
+
+// =============================================================================
+// APPLICATION MANAGEMENT
+// =============================================================================
+
+model Application {
+  id              String            @id @default(uuid())
+  name            String
+  description     String?
+  slug            String            @unique // URL-friendly identifier
+
+  // Configuration
+  logoUrl         String?
+  primaryColor    String?
+  allowedOrigins  String[]          // CORS origins
+  redirectUrls    String[]          // OAuth redirect URLs
+  webhookUrl      String?           // Event webhook endpoint
+  webhookSecret   String?           // Webhook signature secret
+
+  // Security Settings
+  requireMfa      Boolean           @default(false)
+  sessionTimeout  Int               @default(3600) // Seconds
+  maxSessions     Int               @default(5)     // Max concurrent sessions per user
+
+  // Status
+  status          ApplicationStatus @default(ACTIVE)
+
+  // Metadata
+  ownerId         String            // User ID of the owner
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  deletedAt       DateTime?
+
+  // Relations
+  users           UserApplication[]
+  sessions        Session[]
+  apiKeys         ApiKey[]
+  webhookEvents   WebhookEvent[]
+  auditLogs       AuditLog[]
+
+  @@index([slug])
+  @@index([status])
+  @@index([ownerId])
+  @@map("applications")
+}
+
+// =============================================================================
+// USER-APPLICATION RELATIONSHIP
+// =============================================================================
+
+model UserApplication {
+  id              String      @id @default(uuid())
+  userId          String
+  applicationId   String
+
+  // Permissions & Roles
+  roles           String[]    @default(["user"])
+  permissions     String[]    @default([])
+
+  // Application-specific data
+  metadata        Json?       // Custom fields per application
+  preferences     Json?       // User preferences for this app
+
+  // Status
+  isActive        Boolean     @default(true)
+  lastAccessAt    DateTime?
+
+  // Metadata
+  joinedAt        DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  // Relations
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application     Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, applicationId])
+  @@index([userId])
+  @@index([applicationId])
+  @@index([isActive])
+  @@map("user_applications")
+}
+
+// =============================================================================
+// SESSION MANAGEMENT
+// =============================================================================
+
+model Session {
+  id              String        @id @default(uuid())
+  userId          String
+  applicationId   String
+
+  // Token data
+  accessToken     String        @unique
+  refreshTokenId  String?       // Reference to RefreshToken
+
+  // Session info
+  ipAddress       String
+  userAgent       String
+  deviceInfo      Json?         // Device fingerprint
+  location        Json?         // Geolocation data
+
+  // Status
+  status          SessionStatus @default(ACTIVE)
+  expiresAt       DateTime
+
+  // Activity tracking
+  lastActivityAt  DateTime      @default(now())
+  activityCount   Int           @default(1)
+
+  // Metadata
+  createdAt       DateTime      @default(now())
+  revokedAt       DateTime?
+  revokedReason   String?
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application     Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([applicationId])
+  @@index([accessToken])
+  @@index([status])
+  @@index([expiresAt])
+  @@index([createdAt])
+  @@map("sessions")
+}
+
+model RefreshToken {
+  id              String        @id @default(uuid())
+  token           String        @unique
+  userId          String
+  sessionId       String?
+
+  // Security
+  family          String        // Token family for rotation
+  isUsed          Boolean       @default(false)
+
+  // Expiration
+  expiresAt       DateTime
+
+  // Metadata
+  createdAt       DateTime      @default(now())
+  usedAt          DateTime?
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+  @@index([family])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+// =============================================================================
+// API KEY MANAGEMENT
+// =============================================================================
+
+model ApiKey {
+  id              String        @id @default(uuid())
+  key             String        @unique
+  name            String
+  description     String?
+
+  // Ownership
+  userId          String?       // If user-specific
+  applicationId   String        // Always belongs to an app
+
+  // Permissions
+  scopes          String[]      @default(["read"])
+  rateLimit       Int           @default(1000) // Requests per hour
+
+  // Security
+  lastUsedAt      DateTime?
+  lastUsedIp      String?
+  usageCount      Int           @default(0)
+
+  // Expiration
+  expiresAt       DateTime?
+
+  // Status
+  isActive        Boolean       @default(true)
+
+  // Metadata
+  createdAt       DateTime      @default(now())
+  revokedAt       DateTime?
+
+  // Relations
+  user            User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application     Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([key])
+  @@index([applicationId])
+  @@index([userId])
+  @@index([isActive])
+  @@map("api_keys")
+}
+
+// =============================================================================
+// WEBHOOK EVENTS
+// =============================================================================
+
+model WebhookEvent {
+  id              String            @id @default(uuid())
+  applicationId   String
+
+  // Event data
+  eventType       WebhookEventType
+  payload         Json
+
+  // Delivery status
+  deliveryStatus  String            @default("pending") // pending, delivered, failed
+  attempts        Int               @default(0)
+  lastAttemptAt   DateTime?
+  deliveredAt     DateTime?
+  errorMessage    String?
+
+  // Response data
+  responseStatus  Int?
+  responseBody    String?
+
+  // Metadata
+  createdAt       DateTime          @default(now())
+
+  // Relations
+  application     Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+  @@index([eventType])
+  @@index([deliveryStatus])
+  @@index([createdAt])
+  @@map("webhook_events")
+}
+
+// =============================================================================
+// AUDIT LOGGING
+// =============================================================================
+
+model AuditLog {
+  id              String        @id @default(uuid())
+  userId          String?
+  applicationId   String?
+
+  // Event details
+  action          String        // login, logout, update_profile, etc.
+  resource        String?       // users, sessions, etc.
+  resourceId      String?
+
+  // Request data
+  ipAddress       String?
+  userAgent       String?
+  method          String?       // GET, POST, etc.
+  path            String?       // /api/v1/auth/login
+
+  // Change tracking
+  oldValues       Json?
+  newValues       Json?
+
+  // Status
+  success         Boolean       @default(true)
+  errorMessage    String?
+
+  // Metadata
+  timestamp       DateTime      @default(now())
+
+  // Relations
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  application     Application?  @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([applicationId])
+  @@index([action])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
+
+// =============================================================================
+// ARCHIVED GAME-SPECIFIC TABLES (FOR REFERENCE)
+// =============================================================================
+// These tables are kept for the game example but not part of the auth service
+
+// model GameStats { ... } - Moved to game-specific database
+// model PlayerCustomization { ... } - Moved to game-specific database
+// model GameRoom { ... } - Moved to game-specific database
+// model RoomMembership { ... } - Moved to game-specific database
